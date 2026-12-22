@@ -66,7 +66,7 @@ The server's `RPS_ALLOWED_ORIGINS` setting must include the address of this site
 
 ## Deploying to Cloudflare
 
-[`wrangler.jsonc`](wrangler.jsonc) sets the site up for [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/). Cloudflare builds and deploys it with [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/): a push to `main` updates the site, and a push to any other branch gets its own preview address.
+The site runs on Cloudflare at hamologist.com and www.hamologist.com. [`wrangler.jsonc`](wrangler.jsonc) sets it up for [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/). Cloudflare builds and deploys it with [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/): a push to `main` updates the live site. Pushes to other branches aren't built.
 
 The Worker needs these build settings in the Cloudflare dashboard:
 
@@ -78,7 +78,7 @@ The Worker needs these build settings in the Cloudflare dashboard:
 | Deploy command | `npx wrangler deploy` |
 | Build variable `PUBLIC_RPS_API_URL` | `https://rps.hamologist.com` |
 
-The Rock Paper Scissors demo can't connect from a preview or `workers.dev` address, because the server only accepts the site's own addresses.
+The Rock Paper Scissors demo can't connect from the `workers.dev` address, because the server only accepts the site's own addresses.
 
 ## Running the Rock Paper Scissors demo locally
 
