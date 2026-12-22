@@ -3,7 +3,7 @@ title: 'CHIP-8'
 pubDate: '2023-02-26'
 description: 'Interpret the ancient text and run CHIP-8 applications.'
 author: 'Jordan Paris'
-rank: 6
+rank: 7
 repoLink: 'https://github.com/hamologist/chip-8'
 demoLink: 'https://old-site.hamologist.com/chip-eight/'
 ---

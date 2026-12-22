@@ -3,7 +3,7 @@ title: 'Mandelbrot'
 pubDate: '2023-02-26'
 description: 'Peer into the mandelbrot set and visualize the power of fractals.'
 author: 'Jordan Paris'
-rank: 5
+rank: 6
 repoLink: 'https://www.github.com/hamologist/mandelbrot'
 demoLink: 'https://old-site.hamologist.com/mandelbrot'
 ---

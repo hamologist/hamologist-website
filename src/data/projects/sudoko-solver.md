@@ -3,7 +3,7 @@ title: 'Sudoko Solver'
 pubDate: '2025-11-10'
 description: "Need some help with your Sudoko puzzle?"
 author: 'Jordan Paris'
-rank: 1
+rank: 2
 repoLink: 'https://github.com/hamologist/sudoko-solver'
 demoLink: '/demos/sudoko-solver'
 ---

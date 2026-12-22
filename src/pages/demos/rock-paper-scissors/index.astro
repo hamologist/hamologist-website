@@ -1,0 +1,315 @@
+---
+import '@fontsource/lilita-one/latin.css';
+import Layout from '~/layouts/BaseLayout.astro';
+import { getEntry } from 'astro:content'
+import Hand from './_Hand.astro';
+import './_config'; // Fails the build if the backend's address isn't set.
+
+const project = (await getEntry('projects', 'rock-paper-scissors'))!;
+
+const MOVES = [
+  { move: 'ROCK', name: 'Rock' },
+  { move: 'PAPER', name: 'Paper' },
+  { move: 'SCISSORS', name: 'Scissors' },
+] as const;
+
+const focusRing = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-blue-600';
+const button = `min-h-12 rounded-md text-[17px] leading-6 font-semibold cursor-pointer ${focusRing}
+  disabled:cursor-not-allowed disabled:border disabled:border-gray-300 disabled:bg-neutral-200 disabled:text-neutral-600`;
+const mainButton = `${button} px-6 bg-blue-600 text-white hover:bg-blue-700`;
+const secondButton = `${button} px-6 border border-gray-300 bg-white text-neutral-900 hover:bg-neutral-100`;
+const leaveButton = `${button} px-6 bg-red-700 text-white hover:bg-red-800`;
+const heading = 'display text-[29px] leading-[1.15] text-balance wrap-anywhere outline-none sm:text-4xl sm:leading-[1.15]';
+const intro = 'mt-1.5 text-[17px] leading-[26px] text-balance text-neutral-600 wrap-anywhere';
+const field = `h-[50px] w-full rounded-md border border-neutral-500 bg-white px-[15px] text-[17px] text-neutral-900 ${focusRing}`;
+---
+<script>
+  import { RockPaperScissors } from './_game';
+
+  customElements.define('app-rock-paper-scissors', RockPaperScissors);
+</script>
+
+<style>
+  .display {
+    font-family: 'Lilita One', ui-sans-serif, system-ui, sans-serif;
+    font-weight: 400;
+  }
+
+  /* --u is the size of one art pixel. It is always a whole number of pixels, or
+     the edges of the art become uneven. */
+  .title-hands {
+    --u: 6px;
+  }
+  .move-button {
+    --u: 5px;
+  }
+  .arena {
+    --u: 7px;
+  }
+  /* Two open hands would overlap here at 7px. */
+  @media (width < 22.5rem) {
+    .arena {
+      --u: 6px;
+    }
+  }
+  @media (width >= 40rem) {
+    .title-hands {
+      --u: 7px;
+    }
+    .move-button {
+      --u: 6px;
+    }
+    .arena {
+      --u: 12px;
+    }
+  }
+
+  .halves {
+    background: linear-gradient(to right, var(--left-half) 50%, var(--right-half) 50%);
+  }
+
+  .my-side {
+    --sleeve: #3b82f6;
+    --cuff: #1d4ed8;
+  }
+  .their-side {
+    --sleeve: #fb923c;
+    --cuff: #c2410c;
+    transform: scaleX(-1);
+  }
+
+  /* Every pose is in the page, and one shows at a time. */
+  .hand:not([data-show='ROCK']) :global([data-pose='ROCK']),
+  .hand:not([data-show='PAPER']) :global([data-pose='PAPER']),
+  .hand:not([data-show='SCISSORS']) :global([data-pose='SCISSORS']) {
+    display: none;
+  }
+  .hand[data-lost] {
+    opacity: 0.4;
+    transition: opacity 200ms;
+  }
+  .hand[data-motion='lift'] {
+    animation: lift 500ms steps(2, end) 4;
+  }
+  .hand[data-motion='thrust'] {
+    animation: thrust 160ms steps(2, end);
+  }
+  @keyframes lift {
+    0%, 100% { transform: translateY(0) }
+    50% { transform: translateY(calc(var(--u) * -2)) }
+  }
+  @keyframes thrust {
+    0% { transform: translateX(calc(var(--u) * -2)) }
+    100% { transform: translateX(0) }
+  }
+
+  /* Side by side even on the narrowest phones, so that the panel stays the same height. */
+  @media (width < 40rem) {
+    .leave-choice > button {
+      flex: 1;
+      padding-inline: 0.25rem;
+      white-space: nowrap;
+    }
+  }
+
+  .empty-seat {
+    width: calc(var(--u) * 13);
+    height: calc(var(--u) * 14);
+  }
+</style>
+
+<Layout title="Rock Paper Scissors">
+  <div class="flex mb-4">
+    <h1 class="text-xl font-semibold">Rock Paper Scissors</h1>
+    <a
+      class="border border-gray-300 rounded-md p-2 bg-neutral-100 ml-auto hover:underline"
+      href=`/projects/${project.id}`
+    >
+      Read More
+    </a>
+  </div>
+  <app-rock-paper-scissors class="block overflow-hidden rounded-xl border border-gray-300 bg-neutral-50 text-neutral-900">
+    <p data-name="announcer" class="sr-only" role="status" aria-live="polite"></p>
+
+    <p
+      data-name="banner"
+      class="border-b border-amber-300 bg-amber-100 px-4 py-2.5 text-center leading-[22px] wrap-anywhere text-yellow-900 sm:px-6"
+      hidden
+    ></p>
+
+    <!-- Every screen outside a game -->
+    <div
+      data-name="title-hands"
+      class="title-hands halves flex justify-center gap-5 border-b border-gray-300 py-6 [--left-half:var(--color-blue-100)] [--right-half:var(--color-orange-100)] sm:gap-10"
+    >
+      {MOVES.map(({ move }) => <Hand move={move} />)}
+    </div>
+
+    <p data-name="loading" class="px-4 py-12 text-center text-[17px] text-neutral-600 sm:px-6">Loading…</p>
+
+    <form
+      data-name="username-form"
+      class="px-4 pt-6 pb-6 text-center sm:px-6 sm:pt-8 sm:pb-9"
+      novalidate
+      hidden
+    >
+      <h2 data-name="username-heading" class={heading}></h2>
+      <p data-name="username-intro" class={intro}></p>
+      <div class="mx-auto mt-[18px] flex max-w-[380px] flex-col text-left">
+        <label for="username" class="text-[17px] leading-[26px] font-semibold">Username</label>
+        <input
+          id="username"
+          data-name="username"
+          class={`${field} mt-1.5 aria-invalid:border-2 aria-invalid:border-red-700 aria-invalid:px-3.5`}
+          type="text"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+          aria-describedby="username-hint"
+        />
+        <p
+          id="username-hint"
+          data-name="username-hint"
+          class="mt-2 text-[15px] leading-[22px] text-neutral-600 data-error:text-red-700"
+        ></p>
+        <button data-name="username-submit" class={`${mainButton} mt-[15px]`} type="submit"></button>
+      </div>
+    </form>
+
+    <div data-name="notice" class="px-4 pt-7 pb-7 text-center sm:px-6 sm:pt-9 sm:pb-10" hidden>
+      <h2 data-name="notice-heading" class={heading} tabindex="-1"></h2>
+      <p data-name="notice-text" class={`${intro} mx-auto max-w-[440px]`}></p>
+      <button data-name="notice-action" class={`${mainButton} mt-[22px] min-w-[180px]`} type="button"></button>
+    </div>
+
+    <!-- A game -->
+    <div data-name="game" hidden>
+      <div
+        data-name="scores"
+        class="relative grid grid-cols-2 gap-x-3 border-b border-gray-300 px-4 pt-3 pb-2.5 sm:h-24 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-x-6 sm:px-6 sm:py-0"
+      >
+        <div class="flex min-w-0 flex-col sm:flex-row sm:items-center sm:gap-[19px]">
+          <div class="min-w-0">
+            <p class="text-sm leading-5 font-semibold text-neutral-600">You</p>
+            <p class="truncate text-base leading-[19px] sm:text-[19px] sm:leading-5">
+              <span data-name="my-name" class="font-bold"></span><span data-name="my-number" class="text-neutral-600"></span>
+            </p>
+          </div>
+          <p data-name="my-score" class="display mt-1 text-[42px] leading-[50px] text-blue-800 sm:mt-0 sm:text-[56px] sm:leading-none"></p>
+        </div>
+        <p data-name="draws" class="absolute inset-x-0 bottom-6 text-center text-sm leading-5 text-neutral-600 sm:static"></p>
+        <div class="flex min-w-0 flex-col text-right sm:flex-row-reverse sm:items-center sm:gap-[19px]">
+          <div class="min-w-0">
+            <p
+              data-name="their-status"
+              class="text-sm leading-5 font-semibold text-neutral-600 data-[status=Offline]:text-red-700 data-[status=Ready]:text-green-800"
+            ></p>
+            <p class="truncate text-base leading-[19px] sm:text-[19px] sm:leading-5">
+              <span data-name="their-name" class="font-bold"></span><span data-name="their-number" class="text-neutral-600"></span>
+            </p>
+          </div>
+          <p data-name="their-score" class="display mt-1 text-[42px] leading-[50px] text-orange-800 sm:mt-0 sm:text-[56px] sm:leading-none"></p>
+        </div>
+      </div>
+
+      <div class="arena halves relative overflow-hidden border-b border-gray-300 pt-3.5 pb-6 [--left-half:var(--color-blue-100)] [--right-half:var(--color-orange-100)] sm:pt-4 sm:pb-[30px]">
+        <div class="relative z-10 min-h-[54px] px-4 text-center sm:min-h-16 sm:px-6">
+          <h2
+            data-name="arena-heading"
+            class="display text-[30px] leading-[1.1] text-balance wrap-anywhere outline-none sm:text-[40px]"
+            tabindex="-1"
+          ></h2>
+          <p data-name="reveal-word" class="display text-[34px] leading-[1.1] sm:text-5xl sm:leading-[1.1]" aria-hidden="true" hidden></p>
+        </div>
+        <div class="flex justify-between">
+          <div class="my-side">
+            <div data-name="me-hand" class="hand" data-show="ROCK">
+              {MOVES.map(({ move }) => <Hand move={move} sleeve />)}
+            </div>
+          </div>
+          <div class="their-side">
+            <div data-name="opponent-hand" class="hand" data-show="ROCK">
+              {MOVES.map(({ move }) => <Hand move={move} sleeve />)}
+            </div>
+            <!-- On the flipped side, so its open edge is on the left. -->
+            <div
+              data-name="empty-seat"
+              class="empty-seat border-[3px] border-l-0 border-dashed border-orange-700"
+              hidden
+            ></div>
+          </div>
+        </div>
+      </div>
+
+      <div data-name="invite" class="px-4 pt-5 pb-5 text-center sm:px-6 sm:pt-6 sm:pb-6" hidden>
+        <h2 data-name="invite-heading" class={heading} tabindex="-1">Send this link to a friend</h2>
+        <p class={intro}>
+          You're signed in as <span data-name="signed-in-as"></span>. The game starts as soon as they join.
+        </p>
+        <div class="mx-auto mt-[21px] flex max-w-[560px] flex-wrap gap-2.5 sm:flex-nowrap">
+          <input
+            data-name="link"
+            class={`${field} basis-full text-ellipsis sm:min-w-0 sm:flex-1 sm:basis-0`}
+            type="text"
+            aria-label="Invite link"
+            readonly
+          />
+          <button data-name="copy" class={`${mainButton} flex-1 whitespace-nowrap sm:h-[50px] sm:min-w-[122px] sm:flex-none sm:px-5`} type="button">Copy link</button>
+          <button data-name="share" class={`${secondButton} flex-1 sm:h-[50px] sm:flex-none`} type="button" hidden>Share</button>
+        </div>
+        <p class="mx-auto mt-5 max-w-[380px] text-[15px] leading-[22px] text-balance text-neutral-600">
+          Anyone with the link can take the open spot. You can switch apps to send it, and we'll keep your game.
+        </p>
+      </div>
+
+      <div data-name="play" class="px-4 pt-[18px] pb-4 text-center sm:px-6 sm:pt-6 sm:pb-[22px]" hidden>
+        <div data-name="moves" class="grid grid-cols-3 gap-2.5 sm:gap-4" role="group" aria-label="Your move">
+          {MOVES.map(({ move, name }) => (
+            <button
+              data-move={move}
+              class={`move-button group flex cursor-pointer flex-col items-center rounded-xl border-3 border-gray-300 bg-white pt-3 pb-[7px] ${focusRing}
+                sm:pb-2.5 not-disabled:not-aria-pressed:hover:bg-neutral-100 aria-pressed:border-blue-600 aria-pressed:bg-blue-100
+                disabled:cursor-not-allowed disabled:not-aria-pressed:border-neutral-200 disabled:not-aria-pressed:bg-neutral-100`}
+              type="button"
+              aria-pressed="false"
+            >
+              <span class="group-disabled:group-not-aria-pressed:opacity-45"><Hand move={move} /></span>
+              <span class="mt-1 text-sm leading-6 font-bold min-[22.5rem]:text-base sm:text-lg sm:leading-6">{name}</span>
+            </button>
+          ))}
+        </div>
+        <p data-name="message" class="text-lg leading-[27px] text-balance wrap-anywhere"></p>
+
+        <!-- Both versions share one cell, so that switching doesn't change its height. -->
+        <div class="mt-3.5 grid">
+          <div data-name="actions" class="col-start-1 row-start-1 flex min-w-0 flex-col items-center">
+            <button data-name="lock-in" class={`${mainButton} w-full max-w-80`} type="button"></button>
+            <p
+              data-name="waiting-for"
+              class="flex min-h-12 items-center text-lg leading-[27px] font-semibold text-balance wrap-anywhere"
+            ></p>
+            <button data-name="rematch" class={`${mainButton} min-w-[180px]`} type="button"></button>
+            <div data-name="answers" class="flex w-full justify-center gap-3">
+              <button data-name="accept" class={`${mainButton} max-w-[140px] flex-1`} type="button">Accept</button>
+              <button data-name="decline" class={`${secondButton} max-w-[140px] flex-1`} type="button">Decline</button>
+            </div>
+            <button
+              data-name="leave"
+              class={`mt-3 min-h-12 cursor-pointer rounded-md px-3 text-neutral-600 underline underline-offset-2 hover:text-neutral-900 ${focusRing}`}
+              type="button"
+            >
+              Leave game
+            </button>
+          </div>
+          <div data-name="leaving" class="invisible col-start-1 row-start-1 min-w-0">
+            <p id="leaving-warning" class="text-lg leading-[27px] font-semibold text-balance">Leaving ends the game for both of you.</p>
+            <div class="leave-choice mt-3.5 flex justify-center gap-2 sm:gap-3">
+              <button data-name="confirm-leave" class={leaveButton} type="button" aria-describedby="leaving-warning">Leave game</button>
+              <button data-name="keep-playing" class={secondButton} type="button" aria-describedby="leaving-warning">Keep playing</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </app-rock-paper-scissors>
+</Layout>

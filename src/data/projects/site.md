@@ -3,7 +3,7 @@ title: 'hamologist.com'
 pubDate: '2023-02-26'
 description: 'Yup, the site you are on right now. What? This still counts...'
 author: 'Jordan Paris'
-rank: 4
+rank: 5
 repoLink: 'https://github.com/hamologist/hamologist-website'
 disablePost: true
 ---
