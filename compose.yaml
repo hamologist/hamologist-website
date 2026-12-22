@@ -1,0 +1,10 @@
+services:
+  web:
+    build: .
+    init: true
+    ports:
+      - "127.0.0.1:${PORT:-4321}:4321"
+    # Mounted so that edits on the host are picked up by the dev server
+    volumes:
+      - ./src:/app/src:ro
+      - ./public:/app/public:ro
