@@ -4,6 +4,8 @@ services:
     init: true
     ports:
       - "127.0.0.1:${PORT:-4321}:4321"
+    environment:
+      PUBLIC_RPS_API_URL: ${PUBLIC_RPS_API_URL:-}
     # Mounted so that edits on the host are picked up by the dev server
     volumes:
       - ./src:/app/src:ro
