@@ -1,0 +1,10 @@
+{
+  "name": "hamologist-website",
+  "compatibility_date": "2026-12-22",
+  // The site is fully static, so there is no Worker script, only the files Astro builds
+  "assets": {
+    "directory": "./dist"
+  },
+  "workers_dev": true,
+  "preview_urls": true
+}

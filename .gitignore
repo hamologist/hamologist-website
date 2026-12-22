@@ -1,6 +1,9 @@
 # build output
 dist/
 
+# Wrangler's local files
+.wrangler/
+
 # generated types
 .astro/
 
