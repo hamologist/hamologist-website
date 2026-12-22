@@ -10,5 +10,7 @@
     { "pattern": "www.hamologist.com", "custom_domain": true }
   ],
   "workers_dev": true,
-  "preview_urls": true
+  "preview_urls": true,
+  // Lets Cloudflare build a preview of each branch. It must be here, even when empty
+  "previews": {}
 }
