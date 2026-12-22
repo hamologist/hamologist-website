@@ -179,7 +179,10 @@ const field = `h-[50px] w-full rounded-md border border-neutral-500 bg-white px-
     <div data-name="notice" class="px-4 pt-7 pb-7 text-center sm:px-6 sm:pt-9 sm:pb-10" hidden>
       <h2 data-name="notice-heading" class={heading} tabindex="-1"></h2>
       <p data-name="notice-text" class={`${intro} mx-auto max-w-[440px]`}></p>
-      <button data-name="notice-action" class={`${mainButton} mt-[22px] min-w-[180px]`} type="button"></button>
+      <div class="mt-[22px] flex flex-wrap justify-center gap-3">
+        <button data-name="notice-action" class={`${mainButton} min-w-[180px]`} type="button"></button>
+        <button data-name="notice-second" class={`${secondButton} min-w-[180px]`} type="button" hidden></button>
+      </div>
     </div>
 
     <!-- A game -->
@@ -260,6 +263,15 @@ const field = `h-[50px] w-full rounded-md border border-neutral-500 bg-white px-
         <p class="mx-auto mt-5 max-w-[380px] text-[15px] leading-[22px] text-balance text-neutral-600">
           Anyone with the link can take the open spot. You can switch apps to send it, and we'll keep your game.
         </p>
+        <button
+          data-name="change-name"
+          class={`mt-2 min-h-12 cursor-pointer rounded-md px-3 text-neutral-600 underline underline-offset-2 hover:text-neutral-900 ${focusRing}`}
+          type="button"
+          aria-describedby="change-name-hint"
+        >
+          Change name
+        </button>
+        <p id="change-name-hint" class="text-[15px] leading-[22px] text-neutral-600">This makes a new link, and the one above stops working.</p>
       </div>
 
       <div data-name="play" class="px-4 pt-[18px] pb-4 text-center sm:px-6 sm:pt-6 sm:pb-[22px]" hidden>

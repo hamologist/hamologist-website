@@ -76,7 +76,7 @@ The server's `RPS_ALLOWED_ORIGINS` setting must include the address of this site
 
 3. Open <http://localhost:4321/demos/rock-paper-scissors>. Use `localhost` and not `127.0.0.1`, because the server matches the address exactly. If you changed the site's port, use that port here and in `RPS_ALLOWED_ORIGINS`.
 
-To play both sides yourself, open the invite link in a new tab. Don't duplicate the first tab, because that copies its player too.
+To play both sides yourself, open the invite link in a new tab. Don't duplicate the first tab, because that copies its player too. Keep the first tab open while you do, because opening the link after closing it returns you to that player's seat.
 
 ## Project structure
 

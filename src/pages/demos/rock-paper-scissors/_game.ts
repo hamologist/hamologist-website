@@ -1,10 +1,13 @@
 // The page: decides which screen to show and draws it. All game state comes from
 // the latest snapshot sent by the backend.
 import {
-  codeOf, createGame, createPlayer, GameClient, RpsError, verifyGame, verifyPlayer,
-  type Move, type Snapshot,
+  codeOf, createGame, createPlayer, GameClient, leaveGame, RpsError, verifyGame, verifyPlayer,
+  type Move, type Snapshot, type Status,
 } from './_client';
-import { inviteLink, savedGame, savedInvite, savedPlayer, takeInviteFromAddress, type Credentials } from './_storage';
+import {
+  closedSeats, forgetSeat, holdSeat, inviteLink, letGoOfSeat, rememberSeat, savedGame, savedInvite, savedPlayer,
+  takeInviteFromAddress, type Credentials, type Player, type Seat,
+} from './_storage';
 import {
   describeChange, finalScore, hasResult, issuedRematch, me, MOVE_NAMES, opponent, opponentName, resultDetail,
   resultHeading, splitName, USERNAME_HINT, usernameProblem, winner,
@@ -12,7 +15,11 @@ import {
 
 type Screen =
   | { name: 'loading' }
-  | { name: 'username'; invited: boolean; host: string | null }
+  | { name: 'username'; invited: boolean; host: string | null; expired: boolean }
+  // A game from a closed tab
+  | { name: 'resume'; seat: Seat }
+  // An invite that would end the current game
+  | { name: 'switch'; player: Player; game: Credentials }
   | { name: 'game' }
   | { name: 'over'; reason: 'left' | 'player_expired' | 'you_left' | 'ended' | 'expired' }
   | { name: 'bad_invite'; reason: 'full' | 'ended' | 'not_found' }
@@ -53,6 +60,31 @@ const BAD_INVITE = {
   ],
 };
 
+const EXPIRED = 'Your session expired because you were away for too long.';
+
+// `null` if the game doesn't exist.
+async function statusOf(game: Credentials): Promise<Status | null> {
+  try {
+    return (await verifyGame(game)).status;
+  } catch (error) {
+    if (error instanceof RpsError && error.status === 401) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+// Ends a game for both players. Fine if it has ended already.
+async function endGame(player: Player, game: Credentials) {
+  try {
+    await leaveGame(player, game);
+  } catch (error) {
+    if (!['invalid_credentials', 'invalid_game_credentials', 'game_closed', 'not_in_game'].includes(codeOf(error))) {
+      throw error;
+    }
+  }
+}
+
 const isUsable = (element: HTMLElement) => element.checkVisibility({ visibilityProperty: true }) && !element.matches(':disabled');
 
 export class RockPaperScissors extends HTMLElement {
@@ -86,6 +118,7 @@ export class RockPaperScissors extends HTMLElement {
       if (invite) {
         savedInvite.clear();
       }
+      holdSeat(savedPlayer.get()!);
       this.#receive(snapshot);
     },
     rejected: ({ invite }, code) => {
@@ -117,12 +150,14 @@ export class RockPaperScissors extends HTMLElement {
     },
     unreachable: () => this.#show({ name: 'unreachable' }),
     signedOut: () => {
-      savedPlayer.clear();
-      savedGame.clear();
+      this.#forgetPlayer();
       this.#forgetSnapshot();
-      this.#askForUsername();
+      this.#askForUsername(true);
     },
-    replaced: () => this.#show({ name: 'other_tab' }),
+    replaced: () => {
+      letGoOfSeat();
+      this.#show({ name: 'other_tab' });
+    },
     expired: () => this.#endGame('expired'),
   });
 
@@ -157,6 +192,8 @@ export class RockPaperScissors extends HTMLElement {
       navigator.share({ url: this.#find<HTMLInputElement>('link').value }).catch(() => {});
     });
     this.#onClick('notice-action', () => this.#noticeAction());
+    this.#onClick('notice-second', () => this.#noticeSecond());
+    this.#onClick('change-name', () => this.#changeName());
     this.#find('share').hidden = !('share' in navigator);
 
     this.#watchFocus();
@@ -182,8 +219,21 @@ export class RockPaperScissors extends HTMLElement {
   async #start() {
     const run = ++this.#run;
     this.#client.stop();
+    letGoOfSeat();
     this.#forgetSnapshot();
     this.#show({ name: 'loading' });
+
+    try {
+      if (await this.#settleGames(run)) {
+        return;
+      }
+    } catch (error) {
+      codeOf(error);
+      if (run === this.#run) {
+        this.#show({ name: 'unreachable' });
+      }
+      return;
+    }
 
     const player = savedPlayer.get();
     if (!player) {
@@ -200,9 +250,8 @@ export class RockPaperScissors extends HTMLElement {
         this.#show({ name: 'unreachable' });
         return;
       }
-      savedPlayer.clear();
-      savedGame.clear();
-      await this.#askForUsername();
+      this.#forgetPlayer();
+      await this.#askForUsername(true);
       return;
     }
     if (run === this.#run) {
@@ -210,12 +259,140 @@ export class RockPaperScissors extends HTMLElement {
     }
   }
 
-  async #askForUsername() {
+  // Works out which game this tab is for, when there is more than one or the tab
+  // is new. Returns whether that has been dealt with, usually by asking.
+  async #settleGames(run: number): Promise<boolean> {
+    const invite = savedInvite.get();
+    const player = savedPlayer.get();
+    const game = savedGame.get();
+    const seats = await closedSeats();
+    const invitedSeat = invite && seats.find((seat) => seat.game.id === invite.id && seat.game.secret === invite.secret);
+    if (run !== this.#run) {
+      return true;
+    }
+
+    if (invite && player && game && invite.id !== game.id) {
+      const [current, next] = await Promise.all([statusOf(game), invitedSeat ? null : statusOf(invite)]);
+      if (run !== this.#run) {
+        return true;
+      }
+      if (!invitedSeat && next !== 'WAITING_FOR_GUEST_TO_JOIN') {
+        this.#rejectInvite(next === null ? 'not_found' : next === 'CLOSED' ? 'ended' : 'full');
+        return true;
+      }
+      if (current !== null && current !== 'CLOSED' && current !== 'WAITING_FOR_GUEST_TO_JOIN') {
+        this.#show({ name: 'switch', player, game });
+        return true;
+      }
+      // Nobody has joined our own game, so there is nothing to ask about.
+      if (current === 'WAITING_FOR_GUEST_TO_JOIN') {
+        await endGame(player, game);
+        if (run !== this.#run) {
+          return true;
+        }
+      }
+      forgetSeat(player);
+      savedGame.clear();
+    }
+
+    if (invitedSeat) {
+      savedInvite.clear();
+      this.#takeSeat(invitedSeat);
+    } else if (!invite && !player) {
+      for (const seat of seats) {
+        const status = await statusOf(seat.game);
+        if (run !== this.#run) {
+          return true;
+        }
+        if (status !== null && status !== 'CLOSED') {
+          this.#show({ name: 'resume', seat });
+          return true;
+        }
+        forgetSeat(seat.player);
+      }
+    }
+    return false;
+  }
+
+  #takeSeat({ player, game }: Seat) {
+    savedPlayer.set(player);
+    savedGame.set(game);
+  }
+
+  #forgetPlayer() {
+    const player = savedPlayer.get();
+    if (player) {
+      forgetSeat(player);
+    }
+    letGoOfSeat();
+    savedPlayer.clear();
+    savedGame.clear();
+  }
+
+  // Gives up a game for another one.
+  async #endOldGame(player: Player, game: Credentials) {
+    if (this.#busy) {
+      return;
+    }
+    const run = this.#run;
+    this.#busy = true;
+    this.#render();
+    try {
+      await endGame(player, game);
+    } catch (error) {
+      codeOf(error);
+      if (run === this.#run) {
+        this.#show({ name: 'unreachable' });
+      }
+      return;
+    }
+    if (run === this.#run) {
+      forgetSeat(player);
+      savedPlayer.set(player);
+      savedGame.clear();
+      this.#start();
+    }
+  }
+
+  // A name belongs to a player, so changing it means becoming a new one. Only
+  // offered when nobody else is in our game.
+  async #changeName() {
+    if (this.#busy) {
+      return;
+    }
+    const run = ++this.#run;
+    const player = savedPlayer.get();
+    const game = savedGame.get();
+    this.#client.stop();
+    if (player && game) {
+      this.#busy = true;
+      this.#render();
+      try {
+        await endGame(player, game);
+      } catch (error) {
+        codeOf(error);
+        if (run === this.#run) {
+          this.#show({ name: 'unreachable' });
+        }
+        return;
+      }
+      if (run !== this.#run) {
+        return;
+      }
+    }
+    this.#forgetPlayer();
+    this.#forgetSnapshot();
+    this.#find<HTMLInputElement>('username').value = '';
+    await this.#askForUsername();
+  }
+
+  async #askForUsername(expired = false) {
     const run = this.#run;
     const invite = savedInvite.get();
     this.#usernameError = null;
     if (!invite) {
-      this.#show({ name: 'username', invited: false, host: null });
+      this.#show({ name: 'username', invited: false, host: null, expired });
+      this.#announceExpiry(expired);
       return;
     }
     try {
@@ -224,7 +401,8 @@ export class RockPaperScissors extends HTMLElement {
         return;
       }
       if (status === 'WAITING_FOR_GUEST_TO_JOIN') {
-        this.#show({ name: 'username', invited: true, host: host_display_name });
+        this.#show({ name: 'username', invited: true, host: host_display_name, expired });
+        this.#announceExpiry(expired);
       } else {
         this.#rejectInvite(status === 'CLOSED' ? 'ended' : 'full');
       }
@@ -307,6 +485,12 @@ export class RockPaperScissors extends HTMLElement {
     const player = savedPlayer.get();
     if (this.#screen.name === 'unreachable') {
       this.#start();
+    } else if (this.#screen.name === 'resume') {
+      this.#takeSeat(this.#screen.seat);
+      this.#start();
+    } else if (this.#screen.name === 'switch') {
+      savedInvite.clear();
+      this.#start();
     } else if (player) {
       // Joins the saved game, or creates one.
       this.#busy = true;
@@ -314,6 +498,18 @@ export class RockPaperScissors extends HTMLElement {
       this.#client.enter(player);
     } else {
       this.#askForUsername();
+    }
+  }
+
+  // The other choice, on the screens that have one
+  #noticeSecond() {
+    const screen = this.#screen;
+    if (screen.name === 'resume') {
+      this.#endOldGame(screen.seat.player, screen.seat.game);
+    } else if (screen.name === 'switch') {
+      this.#endOldGame(screen.player, screen.game);
+    } else {
+      this.#changeName();
     }
   }
 
@@ -340,6 +536,7 @@ export class RockPaperScissors extends HTMLElement {
       return;
     }
 
+    rememberSeat(savedPlayer.get()!, savedGame.get()!);
     this.#online = true;
     this.#screen = { name: 'game' };
     this.#trackOpponent(opponent(snapshot)?.connected ?? true);
@@ -411,6 +608,8 @@ export class RockPaperScissors extends HTMLElement {
 
   #endGame(reason: (Screen & { name: 'over' })['reason']) {
     this.#client.release();
+    forgetSeat(savedPlayer.get()!);
+    letGoOfSeat();
     savedGame.clear();
     // If the opponent is gone, a reveal still finishes before we say so.
     const opponentGone = reason === 'left' || reason === 'player_expired';
@@ -552,16 +751,15 @@ export class RockPaperScissors extends HTMLElement {
     this.#keepFocus(key, focusTarget);
   }
 
-  #renderUsername({ invited, host }: Screen & { name: 'username' }) {
+  #renderUsername({ invited, host, expired }: Screen & { name: 'username' }) {
     const heading = this.#find('username-heading');
     if (!invited) {
       heading.textContent = 'Pick a username';
     } else {
       heading.textContent = host ? `${host} wants to play` : "You've been invited to play";
     }
-    this.#text('username-intro', invited
-      ? 'Pick a username to join the game.'
-      : "You'll get a link to play against a friend.");
+    const intro = invited ? 'Pick a username to join the game.' : "You'll get a link to play against a friend.";
+    this.#text('username-intro', expired ? `${EXPIRED} ${intro}` : intro);
     this.#text('username-hint', this.#usernameError ?? USERNAME_HINT);
     this.#find('username-hint').toggleAttribute('data-error', this.#usernameError !== null);
     this.#find('username').setAttribute('aria-invalid', String(this.#usernameError !== null));
@@ -575,19 +773,34 @@ export class RockPaperScissors extends HTMLElement {
     let heading = '';
     let text = '';
     let action = '';
+    let second = '';
     switch (screen.name) {
       case 'over':
         [heading, text] = this.#gameOverWording(screen.reason);
         action = 'New game';
+        second = 'Change name';
         break;
       case 'bad_invite':
         [heading, text] = BAD_INVITE[screen.reason];
         action = savedGame.get() ? 'Back to your game' : 'Start a new game';
+        second = savedPlayer.get() && !savedGame.get() ? 'Change name' : '';
         break;
       case 'other_tab':
         heading = "You're playing in another tab";
         text = 'This game can only be open in one tab at a time.';
         action = 'Play here instead';
+        break;
+      case 'resume':
+        heading = 'You have an unfinished game';
+        text = 'You can go back to it. Starting a new game ends the old one.';
+        action = 'Back to your game';
+        second = 'Start a new game';
+        break;
+      case 'switch':
+        heading = "You're already in a game";
+        text = 'Joining this one ends your current game for both players.';
+        action = 'Keep playing';
+        second = 'Leave and join';
         break;
       case 'unreachable':
         heading = "Can't reach the game server";
@@ -604,6 +817,12 @@ export class RockPaperScissors extends HTMLElement {
       button.textContent = action;
     }
     button.disabled = this.#busy;
+    const secondButton = this.#find<HTMLButtonElement>('notice-second');
+    if (!this.#busy) {
+      secondButton.hidden = second === '';
+      secondButton.textContent = second;
+    }
+    secondButton.disabled = this.#busy;
   }
 
   #gameOverWording(reason: (Screen & { name: 'over' })['reason']): [heading: string, text: string] {
@@ -720,6 +939,7 @@ export class RockPaperScissors extends HTMLElement {
 
   #renderInvite(snapshot: Snapshot) {
     this.#text('signed-in-as', me(snapshot).display_name);
+    this.#find<HTMLButtonElement>('change-name').disabled = this.#busy;
     this.#find<HTMLInputElement>('link').value = inviteLink(savedGame.get()!);
     this.#drawn = snapshot;
   }
@@ -840,6 +1060,12 @@ export class RockPaperScissors extends HTMLElement {
     if (this.#screen.name === 'over') {
       const [heading, text] = this.#gameOverWording(this.#screen.reason);
       this.#announce(`${newsBefore} ${heading}. ${text}`.trim());
+    }
+  }
+
+  #announceExpiry(expired: boolean) {
+    if (expired) {
+      this.#announce(EXPIRED);
     }
   }
 

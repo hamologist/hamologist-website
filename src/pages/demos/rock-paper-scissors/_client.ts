@@ -45,6 +45,7 @@ const REQUEST_TIMEOUT = 10_000;
 const REPLY_TIMEOUT = 5_000;
 const FIRST_RETRY = 500;
 const LONGEST_RETRY = 15_000;
+const CHECK_INTERVAL = 10_000;
 const ATTEMPTS_BEFORE_GIVING_UP = 3;
 
 async function post<T>(path: string, body: unknown): Promise<T> {
@@ -173,6 +174,19 @@ class Socket {
   }
 }
 
+// Ends a game that isn't the current one, over a connection of its own.
+export async function leaveGame(player: Credentials, game: Credentials): Promise<void> {
+  const socket = new Socket(() => {}, () => {});
+  try {
+    await socket.opened;
+    await socket.send('player::authenticate', playerCredentials(player));
+    await socket.send('game::connect', gameCredentials(game));
+    await socket.send('game::leave', {});
+  } finally {
+    socket.close();
+  }
+}
+
 export interface GameClientHandlers<Target extends Credentials> {
   // Picks the game to join. Runs on every connection, once authenticated.
   chooseGame(): Promise<Target>;
@@ -205,6 +219,7 @@ export class GameClient<Target extends Credentials> {
   #joined = false;
   #failures = 0;
   #retryTimer: number | undefined;
+  #checkTimer: number | undefined;
 
   constructor(handlers: GameClientHandlers<Target>) {
     this.#handlers = handlers;
@@ -263,6 +278,7 @@ export class GameClient<Target extends Credentials> {
     this.#wanted = false;
     this.#joined = false;
     this.#cancelRetry();
+    clearTimeout(this.#checkTimer);
   }
 
   stop() {
@@ -315,8 +331,33 @@ export class GameClient<Target extends Credentials> {
     if (socket === this.#socket && this.#wanted) {
       this.#joined = true;
       this.#failures = 0;
+      this.#scheduleCheck(socket);
       this.#handlers.joined(target, snapshot);
     }
+  }
+
+  // A connection can die without the browser noticing, and someone waiting for
+  // their opponent sends nothing that would reveal it. So ask for a reply.
+  #scheduleCheck(socket: Socket) {
+    clearTimeout(this.#checkTimer);
+    this.#checkTimer = window.setTimeout(async () => {
+      try {
+        // Always fails with `already_authenticated`. Unlike other actions, that
+        // doesn't count as activity, so an open page can't keep a game from expiring.
+        await socket.send('player::authenticate', {});
+      } catch (error) {
+        if (socket !== this.#socket || !this.#wanted) {
+          return;
+        }
+        if (codeOf(error) === 'timeout') {
+          this.#abandonSocket();
+          return;
+        }
+      }
+      if (socket === this.#socket && this.#wanted) {
+        this.#scheduleCheck(socket);
+      }
+    }, CHECK_INTERVAL);
   }
 
   async #attempt(socket: Socket, steps: () => Promise<void>) {
