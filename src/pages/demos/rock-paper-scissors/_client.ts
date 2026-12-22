@@ -28,7 +28,7 @@ export interface Snapshot {
   status: Status;
   game_state: 'WAITING_FOR_MOVES' | 'HOST_WON' | 'GUEST_WON' | 'DRAW';
   you: Seat;
-  host: PlayerView | null;
+  host: PlayerView;
   guest: PlayerView | null;
   draws: number;
 }
@@ -84,7 +84,7 @@ export async function createGame(player: Credentials): Promise<Credentials> {
   return { id, secret };
 }
 
-export function verifyGame(game: Credentials): Promise<{ status: Status; host_display_name: string | null }> {
+export function verifyGame(game: Credentials): Promise<{ status: Status; host_display_name: string }> {
   return post('/games/verify', gameCredentials(game));
 }
 
@@ -94,17 +94,19 @@ interface PendingReply {
   timer: number;
 }
 
-// One WebSocket. Matches replies to actions, and reports its end exactly once.
+// One WebSocket, for one game. Matches replies to actions, and reports its end
+// exactly once.
 class Socket {
   authenticated = false;
   readonly opened: Promise<void>;
 
-  #ws = new WebSocket(WS_URL);
+  #ws: WebSocket;
   #pending = new Map<string, PendingReply>();
   #nextId = 1;
   #onClose: (code: number) => void;
 
-  constructor(onEvent: (type: string, payload: any) => void, onClose: (code: number) => void) {
+  constructor(gameId: string, onEvent: (type: string, payload: any) => void, onClose: (code: number) => void) {
+    this.#ws = new WebSocket(`${WS_URL}/${encodeURIComponent(gameId)}`);
     this.#onClose = onClose;
     this.opened = new Promise((resolve, reject) => {
       const timer = window.setTimeout(() => reject(new RpsError('timeout')), REQUEST_TIMEOUT);
@@ -174,7 +176,7 @@ class Socket {
 }
 
 export interface GameClientHandlers<Target extends Credentials> {
-  // Picks the game to join. Runs on every connection, once authenticated.
+  // Picks the game to join. Runs before every connection.
   chooseGame(): Promise<Target>;
   joined(target: Target, snapshot: Snapshot): void;
   // The game can't be joined: `invalid_game_credentials`, `game_closed` or `game_full`.
@@ -192,13 +194,17 @@ export interface GameClientHandlers<Target extends Credentials> {
   expired(): void;
 }
 
-const REJECTIONS = ['invalid_game_credentials', 'game_closed', 'game_full'];
+const REJECTIONS = ['invalid_game_credentials', 'game_full'];
 
-// Keeps a player connected to one game at a time.
+// Keeps a player connected to one game at a time. Every game has its own
+// address, so each one needs a new connection.
 export class GameClient<Target extends Credentials> {
   #handlers: GameClientHandlers<Target>;
-  #socket: Socket | null = null;
   #player: Player | null = null;
+  #target: Target | null = null;
+  #socket: Socket | null = null;
+  // Counts connections, so that work begun on an earlier one can tell.
+  #run = 0;
   // Whether we should be in a game, and so whether a lost connection matters.
   #wanted = false;
   // Whether we have been in the game since `enter`.
@@ -210,24 +216,19 @@ export class GameClient<Target extends Credentials> {
     this.#handlers = handlers;
   }
 
-  // Joins the game picked by `chooseGame`, on the open connection if there is one.
+  // Joins the game picked by `chooseGame`.
   enter(player: Player) {
     this.#player = player;
     this.#wanted = true;
     this.#joined = false;
     this.#failures = 0;
-    if (this.#socket?.authenticated) {
-      this.refresh();
-    } else {
-      this.#connect();
-    }
+    this.#connect();
   }
 
   // Asks for a fresh snapshot, which arrives through `joined`.
   refresh() {
-    const socket = this.#socket;
-    if (this.#wanted && socket?.authenticated) {
-      this.#attempt(socket, () => this.#join(socket));
+    if (this.#wanted && this.#socket?.authenticated) {
+      this.#attempt((run) => this.#join(run));
     }
   }
 
@@ -252,87 +253,83 @@ export class GameClient<Target extends Credentials> {
       await socket.send(action, payload);
     } catch (error) {
       if (codeOf(error) === 'timeout' && socket === this.#socket) {
-        this.#abandonSocket();
+        this.#retry();
       }
       throw error;
     }
   }
 
-  // The game is over. Keeps the connection for the next one.
-  release() {
+  // Leaves the connection, because the game is over or the page is starting again.
+  stop() {
     this.#wanted = false;
     this.#joined = false;
-    this.#cancelRetry();
+    this.#disconnect();
   }
 
-  stop() {
-    this.release();
+  #disconnect() {
+    this.#run++;
     this.#socket?.close();
     this.#socket = null;
+    clearTimeout(this.#retryTimer);
+    this.#retryTimer = undefined;
   }
 
   #connect() {
-    this.#cancelRetry();
-    this.#socket?.close();
-    const socket: Socket = new Socket(
-      (type, payload) => {
-        if (socket === this.#socket) {
-          this.#handlers.event(type, payload);
-        }
-      },
-      (code) => {
-        if (socket === this.#socket) {
-          this.#socket = null;
-          this.#handleClose(code);
-        }
-      },
-    );
-    this.#socket = socket;
-    this.#attempt(socket, async () => {
+    this.#disconnect();
+    this.#attempt(async (run) => {
+      const target = await this.#handlers.chooseGame();
+      if (run !== this.#run) {
+        return;
+      }
+      const socket = new Socket(
+        target.id,
+        (type, payload) => this.#handlers.event(type, payload),
+        (code) => this.#handleClose(code),
+      );
+      this.#target = target;
+      this.#socket = socket;
       await socket.opened;
       await socket.send('player::authenticate', playerCredentials(this.#player!));
       socket.authenticated = true;
-      await this.#join(socket);
+      await this.#join(run);
     });
   }
 
-  async #join(socket: Socket) {
-    const target = await this.#handlers.chooseGame();
-    if (socket !== this.#socket || !this.#wanted) {
-      return;
-    }
-    let snapshot: Snapshot;
-    try {
-      snapshot = await socket.send('game::connect', gameCredentials(target));
-    } catch (error) {
-      if (socket === this.#socket && this.#wanted && REJECTIONS.includes(codeOf(error))) {
-        this.release();
-        this.#handlers.rejected(target, codeOf(error));
-        return;
-      }
-      throw error;
-    }
-    if (socket === this.#socket && this.#wanted) {
+  async #join(run: number) {
+    const target = this.#target!;
+    const snapshot: Snapshot = await this.#socket!.send('game::connect', { game_secret: target.secret });
+    if (run === this.#run) {
       this.#joined = true;
       this.#failures = 0;
       this.#handlers.joined(target, snapshot);
     }
   }
 
-  async #attempt(socket: Socket, steps: () => Promise<void>) {
+  // Runs steps that need the current connection, and deals with their failure
+  // unless that connection has ended, which is handled already.
+  async #attempt(steps: (run: number) => Promise<void>) {
+    const run = this.#run;
     try {
-      await steps();
+      await steps(run);
     } catch (error) {
-      if (socket !== this.#socket) {
-        return; // The connection closed, which is handled already.
+      const code = codeOf(error);
+      if (run !== this.#run) {
+        return;
       }
-      if (codeOf(error) === 'invalid_credentials') {
+      if (code === 'invalid_credentials') {
         this.stop();
         this.#handlers.signedOut();
+      } else if (REJECTIONS.includes(code)) {
+        this.#reject(code);
       } else {
-        this.#abandonSocket();
+        this.#retry();
       }
     }
+  }
+
+  #reject(code: string) {
+    this.stop();
+    this.#handlers.rejected(this.#target!, code);
   }
 
   #handleClose(code: number) {
@@ -349,6 +346,12 @@ export class GameClient<Target extends Credentials> {
         this.stop();
         this.#handlers.expired();
         break;
+      case 4005:
+        this.#reject('game_closed');
+        break;
+      case 4006:
+        this.#reject('invalid_game_credentials');
+        break;
       case 1009:
         this.stop();
         this.#handlers.unreachable();
@@ -358,16 +361,8 @@ export class GameClient<Target extends Credentials> {
     }
   }
 
-  #abandonSocket() {
-    this.#socket?.close();
-    this.#socket = null;
-    this.#retry();
-  }
-
   #retry() {
-    if (!this.#wanted) {
-      return;
-    }
+    this.#disconnect();
     this.#failures++;
     if (!this.#joined && this.#failures >= ATTEMPTS_BEFORE_GIVING_UP) {
       this.stop();
@@ -379,11 +374,6 @@ export class GameClient<Target extends Credentials> {
     if (this.#joined) {
       this.#handlers.dropped();
     }
-  }
-
-  #cancelRetry() {
-    clearTimeout(this.#retryTimer);
-    this.#retryTimer = undefined;
   }
 }
 

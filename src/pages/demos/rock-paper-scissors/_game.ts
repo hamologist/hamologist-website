@@ -14,7 +14,7 @@ type Screen =
   | { name: 'loading' }
   | { name: 'username'; invited: boolean; host: string | null }
   | { name: 'game' }
-  | { name: 'over'; reason: 'left' | 'player_expired' | 'you_left' | 'ended' | 'expired' }
+  | { name: 'over'; reason: 'left' | 'you_left' | 'ended' | 'expired' }
   | { name: 'bad_invite'; reason: 'full' | 'ended' | 'not_found' }
   | { name: 'other_tab' }
   | { name: 'unreachable' };
@@ -100,7 +100,7 @@ export class RockPaperScissors extends HTMLElement {
       if (type === 'game::state') {
         this.#receive(payload);
       } else if (type === 'game::closed') {
-        this.#endGame(payload.reason === 'player_expired' ? 'player_expired' : 'left');
+        this.#endGame('left');
       } else if (type === 'game::opponent_disconnected') {
         this.#opponentDropped();
       }
@@ -323,22 +323,9 @@ export class RockPaperScissors extends HTMLElement {
     const before = this.#snapshot?.game_id === snapshot.game_id ? this.#snapshot : null;
     if (!before) {
       this.#forgetSnapshot();
-    } else {
-      // An expired player is missing from the snapshot, but still has a name and a score.
-      snapshot.host ??= before.host;
-      snapshot.guest ??= before.guest;
     }
     this.#snapshot = snapshot;
     this.#busy = false;
-
-    if (snapshot.status === 'CLOSED') {
-      if (this.#screen.name === 'over') {
-        this.#render();
-      } else {
-        this.#endGame('ended');
-      }
-      return;
-    }
 
     this.#online = true;
     this.#screen = { name: 'game' };
@@ -410,11 +397,10 @@ export class RockPaperScissors extends HTMLElement {
   }
 
   #endGame(reason: (Screen & { name: 'over' })['reason']) {
-    this.#client.release();
+    this.#client.stop();
     savedGame.clear();
     // If the opponent is gone, a reveal still finishes before we say so.
-    const opponentGone = reason === 'left' || reason === 'player_expired';
-    if (this.#reveal && opponentGone) {
+    if (this.#reveal && reason === 'left') {
       this.#screen = { name: 'over', reason };
       return;
     }
@@ -611,7 +597,6 @@ export class RockPaperScissors extends HTMLElement {
     const name = snapshot ? opponentName(snapshot) : 'Your opponent';
     const heading = {
       left: `${name} left the game`,
-      player_expired: `${name}'s session expired`,
       you_left: 'You left the game',
       ended: 'This game has ended',
       expired: 'This game expired',

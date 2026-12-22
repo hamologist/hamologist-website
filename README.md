@@ -62,19 +62,20 @@ Set it in the environment or in a `.env` file. Both work with Node.js and with D
 PUBLIC_RPS_API_URL=https://rps.example.com npm run build
 ```
 
-The server's `RPS_ALLOWED_ORIGINS` setting must include the address of this site.
+The `ALLOWED_ORIGINS` setting in rps-backend's `cloudflare.config.ts` must include the address of this site.
 
 ## Running the Rock Paper Scissors demo locally
 
 1. In [rps-backend](https://github.com/hamologist/rps-backend), start the server:
 
    ```bash
-   RPS_ALLOWED_ORIGINS=http://localhost:4321 docker compose up
+   npm install
+   npm run dev
    ```
 
 2. In this repository, start the site with [Docker or Node.js](#running-locally).
 
-3. Open <http://localhost:4321/demos/rock-paper-scissors>. Use `localhost` and not `127.0.0.1`, because the server matches the address exactly. If you changed the site's port, use that port here and in `RPS_ALLOWED_ORIGINS`.
+3. Open <http://localhost:4321/demos/rock-paper-scissors>. Use `localhost` and not `127.0.0.1`, because the server matches the address exactly. If you changed the site's port, use that port here and in `ALLOWED_ORIGINS`.
 
 To play both sides yourself, open the invite link in a new tab. Don't duplicate the first tab, because that copies its player too.
 
