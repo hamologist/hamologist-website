@@ -5,7 +5,7 @@ import { getEntry } from 'astro:content'
 const project = await getEntry('projects', 'sudoko-solver')!;
 ---
 <script>
-  import init, { solve } from './_wasm/wasm';
+  import init, { solve } from '~/wasm/sudoko-solver/wasm';
 
   type SudokoSolverContext = {
     container: HTMLDivElement;
