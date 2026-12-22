@@ -5,7 +5,7 @@ import { getEntry } from 'astro:content'
 const project = await getEntry('projects', 'emojify')!;
 ---
 <script>
-  import init, { emojify } from './wasm';
+  import init, { emojify } from './_wasm/wasm';
 
   await init();
 

@@ -5,7 +5,7 @@ import { getEntry } from 'astro:content'
 const project = await getEntry('projects', 'dice-roll')!;
 ---
 <script>
-  import init, { roll } from './wasm';
+  import init, { roll } from './_wasm/wasm';
 
   await init();
 
