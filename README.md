@@ -25,7 +25,7 @@ Changes in `src/` and `public/` show up in the browser automatically. After chan
 If port 4321 is already in use, set `PORT` to choose another one:
 
 ```bash
-PORT=8080 docker compose up --build
+PORT=3000 docker compose up --build
 ```
 
 ### With Node.js
@@ -41,22 +41,22 @@ npm run dev
 | Command | Description |
 | --- | --- |
 | `npm run dev` | Start the development server |
-| `npm run build` | Build the production site to `dist/` |
+| `npm run build` | Build the production site to `dist/` (needs [`PUBLIC_RPS_API_URL`](#settings)) |
 | `npm run preview` | Serve the production build locally (run `npm run build` first) |
 
 To run a build in Docker instead, which checks that the site compiles but doesn't save the output to your machine:
 
 ```bash
-docker compose run --rm web npm run build
+PUBLIC_RPS_API_URL=https://rps.example.com docker compose run --rm web npm run build
 ```
 
 ## Settings
 
 | Variable | Notes |
 |---|---|
-| `PUBLIC_RPS_API_URL` | The base URL of the [rps-backend](https://github.com/hamologist/rps-backend) server used by the Rock Paper Scissors demo, without a trailing slash. `npm run dev` uses `http://localhost:8080` if it isn't set. `npm run build` needs it, and it must be an `https://` address |
+| `PUBLIC_RPS_API_URL` | The base URL of the [rps-backend](https://github.com/hamologist/rps-backend) server used by the Rock Paper Scissors demo, without a trailing slash. The development server uses `http://localhost:8080` if it isn't set. `npm run build` needs it, and it must be an `https://` address |
 
-Set it in the environment or in a `.env` file. For example:
+Set it in the environment or in a `.env` file. Both work with Node.js and with Docker. For example:
 
 ```bash
 PUBLIC_RPS_API_URL=https://rps.example.com npm run build
@@ -72,14 +72,9 @@ The server's `RPS_ALLOWED_ORIGINS` setting must include the address of this site
    RPS_ALLOWED_ORIGINS=http://localhost:4321 docker compose up
    ```
 
-2. In this repository, start the site:
+2. In this repository, start the site with [Docker or Node.js](#running-locally).
 
-   ```bash
-   npm install
-   npm run dev
-   ```
-
-3. Open <http://localhost:4321/demos/rock-paper-scissors>. Use `localhost` and not `127.0.0.1`, because the server matches the address exactly.
+3. Open <http://localhost:4321/demos/rock-paper-scissors>. Use `localhost` and not `127.0.0.1`, because the server matches the address exactly. If you changed the site's port, use that port here and in `RPS_ALLOWED_ORIGINS`.
 
 To play both sides yourself, open the invite link in a new tab. Don't duplicate the first tab, because that copies its player too.
 
