@@ -57,6 +57,5 @@ docker compose run --rm web npm run build
 | `src/pages/` | Site pages, with interactive demos in `demos/` |
 | `src/data/` | Markdown content for projects and blog posts |
 | `src/components/`, `src/layouts/` | Shared Astro components and page layouts |
+| `src/wasm/` | WebAssembly builds of the Rust projects used by the demos, one folder per demo |
 | `public/` | Static files served as they are |
-
-Each demo keeps its generated WebAssembly files in a `_wasm/` folder next to its page. The leading underscore stops Astro from treating those files as pages.
