@@ -3,7 +3,7 @@ title: 'Dice Roll'
 pubDate: '2023-02-26'
 description: "It's time to let luck decide! Grab your D20 and hope for the best!"
 author: 'Jordan Paris'
-rank: 3
+rank: 4
 repoLink: 'https://github.com/hamologist/dice-roll'
 demoLink: '/demos/dice-roll'
 ---
