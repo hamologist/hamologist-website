@@ -3,7 +3,7 @@ title: 'Emojify'
 pubDate: '2023-02-26'
 description: 'Liven up a message with a randomized assortment of emojis.'
 author: 'Jordan Paris'
-rank: 4
+rank: 5
 repoLink: 'https://www.github.com/hamologist/emojify'
 demoLink: '/demos/emojify'
 ---
