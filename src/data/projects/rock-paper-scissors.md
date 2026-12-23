@@ -4,7 +4,7 @@ pubDate: '2026-12-21'
 description: 'Send a friend a link and settle it once and for all.'
 author: 'Jordan Paris'
 rank: 1
-repoLink: 'https://github.com/hamologist/rps-backend'
+repoLink: 'https://github.com/hamologist/rps'
 demoLink: 'https://rps.hamologist.com'
 ---
 
@@ -16,4 +16,4 @@ You can play it [here](https://rps.hamologist.com).
 Pick a username, send the link to a friend and play in your browsers.
 
 GitHub Repos:
-  * [Rock Paper Scissors](https://github.com/hamologist/rps-backend)
+  * [Rock Paper Scissors](https://github.com/hamologist/rps)
