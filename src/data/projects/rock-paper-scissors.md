@@ -5,14 +5,15 @@ description: 'Send a friend a link and settle it once and for all.'
 author: 'Jordan Paris'
 rank: 1
 repoLink: 'https://github.com/hamologist/rps-backend'
-demoLink: '/demos/rock-paper-scissors'
+demoLink: 'https://rps.hamologist.com'
 ---
 
-Rock Paper Scissors is a Go game server that lets two people play against each other in real time.
-It uses WebSockets to keep both players in sync and SQLite to store their games.
+Rock Paper Scissors is a web app that lets two people play against each other in real time.
+It's written in TypeScript and Svelte, and runs on Cloudflare Workers.
+Every game is its own Durable Object, which keeps both players in sync over WebSockets.
 
-A demo showcasing the project can be found [here](/demos/rock-paper-scissors).
+You can play it [here](https://rps.hamologist.com).
 Pick a username, send the link to a friend and play in your browsers.
 
 GitHub Repos:
-  * [RPS Backend](https://www.github.com/hamologist/rps-backend)
+  * [Rock Paper Scissors](https://github.com/hamologist/rps-backend)
